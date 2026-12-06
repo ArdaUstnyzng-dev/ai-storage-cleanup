@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Destekli Depolama Asistanı · Multi-Provider BYOK</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          keyframes: {
+            slideIn: {
+              '0%': { opacity: '0', transform: 'translateY(12px) scale(0.98)' },
+              '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+            },
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            }
+          },
+          animation: {
+            'slide-in': 'slideIn 0.22s ease-out forwards',
+            'fade-in': 'fadeIn 0.2s ease-out forwards',
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+    .glass-card {
+      background: linear-gradient(180deg, rgba(24, 24, 27, 0.92) 0%, rgba(15, 23, 42, 0.80) 100%);
+      backdrop-filter: blur(12px);
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Subtle ambient glow -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+    <div class="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-indigo-600/10 blur-[130px]"></div>
+    <div class="absolute top-1/3 -right-28 w-[420px] h-[420px] rounded-full bg-cyan-500/10 blur-[120px]"></div>
+  </div>
+
+  <!-- Server Closed Overlay -->
+  <div id="closedOverlay" class="hidden fixed inset-0 z-50 bg-zinc-950/90 backdrop-blur-md flex items-center justify-center p-6">
+    <div class="max-w-md w-full rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-center shadow-2xl animate-slide-in">
+      <div class="mx-auto mb-4 w-14 h-14 rounded-2xl bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+        <i data-lucide="power-off" class="w-7 h-7"></i>
+      </div>
+      <h2 class="text-xl font-semibold text-white mb-2">Sunucu Kapatıldı</h2>
+      <p class="text-sm text-zinc-400 leading-relaxed">
+        Lokal web sunucusu güvenli şekilde sonlandırıldı. Arka planda çalışan herhangi bir servis kalmadı. Bu sekmeyi kapatabilirsiniz.
+      </p>
+    </div>
+  </div>
+
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Top Header & Controls -->
+    <header class="glass-card rounded-2xl border border-zinc-800/80 shadow-xl shadow-black/40 p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-zinc-800/80">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0">
+            <i data-lucide="hard-drive" class="w-6 h-6 text-white"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                AI Destekli Depolama Asistanı
+              </h1>
+              <span id="connectionBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                Lokal Aktif · Otomatik Kapanma
+              </span>
+              <button id="toggleAiDrawerBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/25 hover:bg-indigo-500/20 transition">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span id="activeProviderPill">Google Gemini · gemini-4-hydrogen</span>
+                <i id="aiDrawerChevron" data-lucide="chevron-up" class="w-3.5 h-3.5 transition-transform"></i>
+              </button>
+            </div>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1">
+              Salt-okunur tarama · Çoklu AI Sağlayıcısı (BYOK) veya API Anahtarsız Yerel Mod · Sekme kapanınca otomatik sonlanır
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="startScanBtn" type="button"
+            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-500 via-indigo-600 to-cyan-600 hover:from-indigo-400 hover:to-cyan-500 active:scale-[0.99] transition-all shadow-lg shadow-indigo-600/25 disabled:opacity-50 disabled:cursor-not-allowed">
+            <i data-lucide="scan-search" class="w-4 h-4"></i>
+            <span id="startScanLabel">Taramayı Başlat</span>
+          </button>
+          <button id="shutdownBtn" type="button" title="Sunucuyu hemen kapat"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-900 hover:bg-zinc-800 hover:text-white border border-zinc-700/80 transition-all">
+            <i data-lucide="power" class="w-4 h-4 text-rose-400"></i>
+            <span>Kapat</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scan Path & Threshold Row -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+        <div class="md:col-span-6">
+          <label for="pathsInput" class="block text-xs font-medium text-zinc-400 mb-1.5">
+            Özel Tarama Yolları <span class="text-zinc-500">(Boş bırakılırsa varsayılan güvenli kullanıcı dizinleri taranır)</span>
+          </label>
+          <input id="pathsInput" type="text" placeholder="Örn: ~/Downloads; ~/Desktop/Temp (boş bırakılırsa varsayılan dizinler taranır)"
+            class="w-full rounded-xl bg-zinc-900/90 border border-zinc-800 px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/60 transition" />
+        </div>
+
+        <div class="md:col-span-2">
+          <label for="staleDaysInput" class="block text-xs font-medium text-zinc-400 mb-1.5">
+            Eski Dosya Eşiği (Gün)
+          </label>
+          <input id="staleDaysInput" type="number" min="0" max="3650" value="30"
+            class="w-full rounded-xl bg-zinc-900/90 border border-zinc-800 px-3.5 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/60 transition" />
+        </div>
+
+        <div class="md:col-span-4 flex items-end">
+          <div class="w-full rounded-xl bg-zinc-900/90 border border-zinc-800 p-1 grid grid-cols-2 gap-1">
+            <button id="modeAiBtn" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white shadow transition flex items-center justify-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              AI Analizi (BYOK)
+            </button>
+            <button id="modeLocalBtn" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition flex items-center justify-center gap-1.5">
+              <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+              Yalnızca Yerel Tarama
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Provider & BYOK Drawer -->
+      <div id="aiSettingsDrawer" class="rounded-xl border border-zinc-800/90 bg-zinc-900/65 p-4 space-y-4 animate-fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-300">
+            <i data-lucide="key-round" class="w-4 h-4 text-indigo-400"></i>
+            AI Sağlayıcı ve BYOK (Kendi Anahtarını Getir) Ayarları
+          </div>
+          <span id="keyStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-800 text-zinc-300 border border-zinc-700">
+            Durum kontrol ediliyor...
+          </span>
+        </div>
+
+        <div id="localModeNotice" class="hidden rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2.5 text-xs text-cyan-200 flex items-center gap-2.5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+          <span>
+            <strong>Yalnızca Yerel Sezgisel Tarama</strong> modu aktif. Hiçbir API anahtarı olmadan tarama, Geri Dönüşüm Kutusuna taşıma, yeniden adlandırma ve kalıcı silme özelliklerini kullanabilirsiniz.
+          </span>
+        </div>
+
+        <div id="aiFieldsGrid" class="grid grid-cols-1 md:grid-cols-12 gap-3.5 transition-opacity">
+          <!-- Provider Selection -->
+          <div class="md:col-span-3">
+            <label for="providerSelect" class="block text-xs font-medium text-zinc-400 mb-1.5">
+              AI Sağlayıcısı
+            </label>
+            <select id="providerSelect"
+              class="w-full rounded-xl bg-zinc-950/90 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI (GPT)</option>
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="custom">Özel OpenAI-Uyumlu (Abacus.AI / OpenRouter / Ollama)</option>
+            </select>
+          </div>
+
+          <!-- Popular Model Preset -->
+          <div class="md:col-span-3">
+            <label for="modelPresetSelect" class="block text-xs font-medium text-zinc-400 mb-1.5">
+              Popüler Modeller
+            </label>
+            <select id="modelPresetSelect"
+              class="w-full rounded-xl bg-zinc-950/90 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
+            </select>
+          </div>
+
+          <!-- Manual Model Input -->
+          <div class="md:col-span-3">
+            <label for="modelManualInput" class="block text-xs font-medium text-zinc-400 mb-1.5">
+              Model Adı <span class="text-zinc-500">(Manuel yazabilirsiniz)</span>
+            </label>
+            <input id="modelManualInput" type="text" placeholder="Örn: gpt-4.1-mini"
+              class="w-full rounded-xl bg-zinc-950/90 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 font-mono placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+          </div>
+
+          <!-- BYOK Password API Key -->
+          <div class="md:col-span-3">
+            <label for="apiKeyInput" class="block text-xs font-medium text-zinc-400 mb-1.5">
+              API Anahtarı (BYOK)
+            </label>
+            <div class="relative">
+              <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Anahtarınızı girin..."
+                class="w-full rounded-xl bg-zinc-950/90 border border-zinc-800 pl-3 pr-10 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+              <button id="toggleApiKeyVisBtn" type="button" title="Anahtarı Göster / Gizle"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 transition">
+                <i id="apiKeyEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Custom Base URL Row (only visible when provider === custom) -->
+          <div id="customBaseUrlRow" class="hidden md:col-span-12 rounded-xl bg-zinc-950/60 border border-zinc-800/80 p-3 space-y-2.5">
+            <div class="flex flex-col lg:flex-row lg:items-center gap-3">
+              <div class="flex-1">
+                <label for="baseUrlInput" class="block text-xs font-medium text-zinc-400 mb-1">
+                  Özel OpenAI-Uyumlu Base URL <span class="text-zinc-500">(Örn: https://routellm.abacus.ai/v1 veya http://localhost:11434/v1)</span>
+                </label>
+                <input id="baseUrlInput" type="text" placeholder="https://routellm.abacus.ai/v1"
+                  class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 text-sm text-zinc-100 font-mono placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-1 lg:pt-5" id="customPresetPills"></div>
+            </div>
+          </div>
+
+          <!-- BYOK Storage & Privacy Bar -->
+          <div class="md:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-zinc-400">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none text-zinc-300">
+                <input id="rememberKeyCheckbox" type="checkbox"
+                  class="rounded border-zinc-700 bg-zinc-950 text-indigo-500 focus:ring-indigo-500/40" />
+                <span>Bu tarayıcıda hatırla (<code class="text-zinc-400">localStorage</code>)</span>
+              </label>
+              <button id="clearSavedKeysBtn" type="button"
+                class="text-zinc-400 hover:text-rose-300 underline decoration-zinc-700 hover:decoration-rose-400 transition">
+                Kayıtlı Anahtarı Temizle
+              </button>
+            </div>
+            <span class="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-400"></i>
+              Anahtar sunucuda asla diske yazılmaz; yalnızca anlık <code class="text-zinc-300">X-AI-API-Key</code> başlığıyla bellekte taşınır.
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div id="progressSection" class="pt-4 border-t border-zinc-800/70 hidden">
+        <div class="flex items-center justify-between text-xs mb-2">
+          <span id="progressMessage" class="text-zinc-300 font-medium flex items-center gap-2">
+            <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-400"></i>
+            Hazırlanıyor...
+          </span>
+          <span id="progressPercent" class="font-mono text-indigo-400 font-semibold">0%</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
+          <div id="progressBar"
+            class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-300 ease-out"
+            style="width: 0%"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Warnings Banner -->
+    <div id="warningsBanner" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex items-start gap-3">
+      <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+      <div id="warningsContent" class="space-y-1 text-xs sm:text-sm"></div>
+    </div>
+
+    <!-- KPI Statistics Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div class="glass-card rounded-xl border border-zinc-800/80 p-5 shadow-lg shadow-black/25 hover:border-zinc-700/80 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Taranan Aday Boyutu</span>
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+            <i data-lucide="database" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div id="kpiCandidateSize" class="text-2xl font-bold text-white tracking-tight">0 B</div>
+        <p id="kpiInspectedMeta" class="text-xs text-zinc-400 mt-1.5">Henüz tarama yapılmadı</p>
+      </div>
+
+      <div class="glass-card rounded-xl border border-zinc-800/80 p-5 shadow-lg shadow-black/25 hover:border-zinc-700/80 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Potansiyel Kazanılacak Alan</span>
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div id="kpiReclaimableSize" class="text-2xl font-bold text-emerald-400 tracking-tight">0 B</div>
+        <p id="kpiReclaimedSession" class="text-xs text-zinc-400 mt-1.5">Bu oturumda temizlenen: 0 B</p>
+      </div>
+
+      <div class="glass-card rounded-xl border border-zinc-800/80 p-5 shadow-lg shadow-black/25 hover:border-zinc-700/80 transition">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Risk Dağılımı</span>
+          <div class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+            <i data-lucide="shield-alert" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 text-sm font-semibold">
+          <span class="inline-flex items-center gap-1.5 text-emerald-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="kpiLowCount">0</span> Düşük
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-amber-400">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="kpiMedCount">0</span> Orta
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-rose-400">
+            <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+            <span id="kpiHighCount">0</span> Yüksek
+          </span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-zinc-900 mt-3 overflow-hidden flex">
+          <div id="barLow" class="bg-emerald-500 h-full transition-all duration-300" style="width: 0%"></div>
+          <div id="barMed" class="bg-amber-500 h-full transition-all duration-300" style="width: 0%"></div>
+          <div id="barHigh" class="bg-rose-500 h-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-xl border border-zinc-800/80 p-5 shadow-lg shadow-black/25 hover:border-zinc-700/80 transition">
+        <div class="flex items-center justify-between mb-2.5 gap-2">
+          <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Analiz Özeti & Motor</span>
+          <span id="kpiModelBadge" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-zinc-800 text-zinc-300 border border-zinc-700 truncate max-w-[180px]">
+            Beklemede
+          </span>
+        </div>
+        <p id="kpiSummaryText" class="text-xs text-zinc-300 leading-relaxed line-clamp-3">
+          Taramayı başlatarak kullanıcı dizinlerindeki geçici, artık ve yetim dosyaları listeleyin.
+        </p>
+      </div>
+    </section>
+
+    <!-- Filters & Bulk Action Toolbar -->
+    <section class="glass-card rounded-2xl border border-zinc-800/80 shadow-xl shadow-black/30 overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-zinc-800/80 space-y-4">
+        <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-medium text-zinc-400 mr-1">Risk:</span>
+            <button data-risk="all" class="risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white transition">Tümü</button>
+            <button data-risk="low" class="risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-emerald-500/40 transition">Düşük Risk</button>
+            <button data-risk="medium" class="risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-amber-500/40 transition">Orta Risk</button>
+            <button data-risk="high" class="risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-rose-500/40 transition">Yüksek Risk</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="relative flex-1 sm:flex-initial min-w-[210px]">
+              <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="searchInput" type="text" placeholder="Dosya yolu veya gerekçe ara..."
+                class="w-full rounded-xl bg-zinc-900 border border-zinc-800 pl-9 pr-3 py-1.5 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+            </div>
+
+            <select id="categoryFilter"
+              class="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+              <option value="all">Tüm Türler</option>
+              <option value="crash_dump">Çökme Dökümü (.dmp)</option>
+              <option value="temp_artifact">Geçici Dosya (.tmp)</option>
+              <option value="incomplete_download">Yarım İndirme</option>
+              <option value="cache_leftover">Önbellek Artığı</option>
+              <option value="stale_installer">Eski Kurulum Paketi</option>
+              <option value="old_log">Eski Günlük (.log)</option>
+              <option value="backup_or_junk_file">Yedek / Çöp Dosya</option>
+              <option value="empty_or_orphan_dir">Boş / Yetim Dizin</option>
+              <option value="__file__">Yalnızca Dosyalar</option>
+              <option value="__directory__">Yalnızca Dizinler</option>
+            </select>
+
+            <select id="sortSelect"
+              class="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs sm:text-sm text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+              <option value="size_desc">Boyut (Büyük → Küçük)</option>
+              <option value="risk_asc">Risk (Düşük → Yüksek)</option>
+              <option value="age_desc">Yaş (Eski → Yeni)</option>
+              <option value="name_asc">Ad (A → Z)</option>
+            </select>
+
+            <button id="selectLowRiskBtn" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              Düşük Risklileri Seç
+            </button>
+          </div>
+        </div>
+
+        <!-- Bulk Action Bar -->
+        <div id="bulkActionBar" class="hidden rounded-xl bg-indigo-500/10 border border-indigo-500/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+            <span class="px-2 py-0.5 rounded-md bg-indigo-500 text-white font-semibold" id="selectedCountBadge">0</span>
+            <span class="text-zinc-200 font-medium">öğe seçildi</span>
+            <span class="text-zinc-400">·</span>
+            <span id="selectedTotalSize" class="font-mono text-indigo-300 font-semibold">0 B</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="bulkTrashBtn" type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition">
+              <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+              Geri Dönüşüm Kutusuna Taşı
+            </button>
+            <button id="bulkPermanentDeleteBtn" type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 transition">
+              <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+              Kalıcı Sil
+            </button>
+            <button id="clearSelectionBtn" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 transition">
+              Seçimi Temizle
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table Container -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-zinc-800/80 bg-zinc-900/60 text-[11px] uppercase tracking-wider text-zinc-400">
+              <th class="py-3 pl-4 pr-2 w-10">
+                <input id="selectAllCheckbox" type="checkbox"
+                  class="rounded border-zinc-700 bg-zinc-900 text-indigo-500 focus:ring-indigo-500/40 cursor-pointer" />
+              </th>
+              <th class="py-3 px-3">Öğe & Yol</th>
+              <th class="py-3 px-3 whitespace-nowrap">Kategori</th>
+              <th class="py-3 px-3 whitespace-nowrap">Boyut / Yaş</th>
+              <th class="py-3 px-3 whitespace-nowrap">Risk & Öneri</th>
+              <th class="py-3 px-3 min-w-[260px]">Analiz Gerekçesi</th>
+              <th class="py-3 pl-3 pr-4 text-right whitespace-nowrap">İşlemler</th>
+            </tr>
+          </thead>
+          <tbody id="resultsTableBody" class="divide-y divide-zinc-800/60 text-sm">
+            <tr>
+              <td colspan="7" class="py-16 text-center text-zinc-500">
+                <div class="flex flex-col items-center gap-3">
+                  <div class="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400">
+                    <i data-lucide="folder-search" class="w-6 h-6"></i>
+                  </div>
+                  <p class="text-sm text-zinc-400">Tarama başlatmak için yukarıdaki <strong class="text-zinc-200">Taramayı Başlat</strong> butonuna tıklayın.</p>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="px-4 sm:px-5 py-3 border-t border-zinc-800/80 bg-zinc-900/40 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <span id="tableFooterCount">0 öğe gösteriliyor</span>
+        <span>Varsayılan mod: Salt-Okunur (Dry-Run) · Onay olmadan silme yapılmaz</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Double-Confirmation Permanent Delete Modal -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full rounded-2xl border border-rose-500/30 bg-zinc-900 p-6 shadow-2xl animate-slide-in space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-white">Kalıcı Silme Onayı</h3>
+          <p class="text-xs text-zinc-400 mt-1">
+            Bu işlem seçili öğeleri Geri Dönüşüm Kutusuna göndermeden diskten kalıcı olarak siler ve geri alınamaz.
+          </p>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-zinc-950/90 border border-zinc-800 p-3 max-h-40 overflow-y-auto space-y-1.5 text-xs" id="deleteModalList"></div>
+
+      <label class="flex items-start gap-2.5 text-xs text-zinc-300 cursor-pointer select-none">
+        <input id="deleteConfirmCheckbox" type="checkbox"
+          class="mt-0.5 rounded border-zinc-700 bg-zinc-950 text-rose-500 focus:ring-rose-500/40" />
+        <span>Bu öğelerin kalıcı olarak silineceğini ve geri döndürülemeyeceğini anlıyorum.</span>
+      </label>
+
+      <div>
+        <label for="deleteConfirmInput" class="block text-xs font-medium text-zinc-400 mb-1.5">
+          Devam etmek için aşağıdaki kutuya büyük harflerle <code class="text-rose-400 font-bold">SIL</code> yazın:
+        </label>
+        <input id="deleteConfirmInput" type="text" autocomplete="off" placeholder="SIL"
+          class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-rose-500/50" />
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="cancelDeleteModalBtn" type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 transition">
+          Vazgeç
+        </button>
+        <button id="confirmPermanentDeleteBtn" type="button" disabled
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed transition">
+          Kalıcı Olarak Sil
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Modal -->
+  <div id="renameModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-md w-full rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl animate-slide-in space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center shrink-0">
+          <i data-lucide="pencil" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-white">Yeniden Adlandır</h3>
+          <p id="renameParentDir" class="text-xs text-zinc-400 truncate max-w-[320px]"></p>
+        </div>
+      </div>
+
+      <div>
+        <label for="renameInput" class="block text-xs font-medium text-zinc-400 mb-1.5">Yeni Dosya / Dizin Adı</label>
+        <input id="renameInput" type="text"
+          class="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3.5 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+        <p id="renameErrorText" class="hidden text-xs text-rose-400 mt-1.5"></p>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="cancelRenameModalBtn" type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 transition">
+          İptal
+        </button>
+        <button id="confirmRenameBtn" type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition">
+          Kaydet
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
+
+  <script>
+    const CATEGORY_LABELS = {
+      crash_dump: 'Çökme Dökümü',
+      temp_artifact: 'Geçici Dosya',
+      incomplete_download: 'Yarım İndirme',
+      cache_leftover: 'Önbellek Artığı',
+      stale_installer: 'Eski Kurulum',
+      old_log: 'Eski Günlük',
+      backup_or_junk_file: 'Yedek / Çöp',
+      empty_or_orphan_dir: 'Boş / Yetim Dizin',
+    };
+
+    const ACTION_LABELS = {
+      safe_to_delete: 'Güvenli Sil',
+      review_before_delete: 'İncele',
+      keep: 'Koru',
+    };
+
+    const RISK_ORDER = { low: 0, medium: 1, high: 2 };
+    const STORAGE_KEY_PREFIX = 'ai_depolama_byok_key_';
+    const STORAGE_PREFS_KEY = 'ai_depolama_byok_prefs_v1';
+
+    const DEFAULT_PROVIDERS = {
+      gemini: {
+        id: 'gemini',
+        label: 'Google Gemini',
+        default_model: 'gemini-4-hydrogen',
+        models: ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-argon'],
+        requires_base_url: false,
+        requires_api_key: true,
+        default_base_url: '',
+      },
+      openai: {
+        id: 'openai',
+        label: 'OpenAI (GPT)',
+        default_model: 'gpt-4.1-mini',
+        models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'o4-mini'],
+        requires_base_url: false,
+        requires_api_key: true,
+        default_base_url: 'https://api.openai.com/v1',
+      },
+      anthropic: {
+        id: 'anthropic',
+        label: 'Anthropic (Claude)',
+        default_model: 'claude-sonnet-4-5',
+        models: ['claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest', 'claude-opus-4-1'],
+        requires_base_url: false,
+        requires_api_key: true,
+        default_base_url: 'https://api.anthropic.com/v1',
+      },
+      custom: {
+        id: 'custom',
+        label: 'Özel OpenAI-Uyumlu (Abacus.AI / OpenRouter / Ollama)',
+        default_model: 'route-llm',
+        models: ['route-llm', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku', 'llama3.2', 'qwen2.5:7b'],
+        requires_base_url: true,
+        requires_api_key: false,
+        default_base_url: 'https://routellm.abacus.ai/v1',
+        presets: [
+          { name: 'Abacus.AI (RouteLLM)', base_url: 'https://routellm.abacus.ai/v1', default_model: 'route-llm' },
+          { name: 'OpenRouter', base_url: 'https://openrouter.ai/api/v1', default_model: 'openai/gpt-4o-mini' },
+          { name: 'Ollama (Lokal)', base_url: 'http://localhost:11434/v1', default_model: 'llama3.2' },
+          { name: 'LM Studio (Lokal)', base_url: 'http://localhost:1234/v1', default_model: 'local-model' },
+        ],
+      },
+    };
+
+    const state = {
+      items: [],
+      selectedPaths: new Set(),
+      riskFilter: 'all',
+      categoryFilter: 'all',
+      searchQuery: '',
+      sortBy: 'size_desc',
+      reclaimedSessionBytes: 0,
+      pollTimer: null,
+      isScanning: false,
+      pendingDeletePaths: [],
+      pendingRenamePath: null,
+      serverClosed: false,
+      useAi: true,
+      drawerOpen: true,
+      providers: DEFAULT_PROVIDERS,
+      envKeysPresent: { gemini: false, openai: false, anthropic: false, custom: false },
+      provider: 'gemini',
+      model: 'gemini-4-hydrogen',
+      baseUrl: '',
+    };
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let val = Number(bytes);
+      let idx = 0;
+      while (val >= 1024 && idx < units.length - 1) {
+        val /= 1024;
+        idx++;
+      }
+      return idx === 0 ? `${Math.round(val)} B` : `${val.toFixed(2)} ${units[idx]}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fileNameFromPath(fullPath) {
+      const parts = String(fullPath).split(/[\\/]+/);
+      return parts[parts.length - 1] || fullPath;
+    }
+
+    function parentDirFromPath(fullPath) {
+      const idx = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
+      return idx > 0 ? fullPath.slice(0, idx) : '';
+    }
+
+    function isLocalUrl(url) {
+      try {
+        const host = new URL(url).hostname.toLowerCase();
+        return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'border-emerald-500/30 bg-zinc-900/95 text-emerald-300',
+        warning: 'border-amber-500/30 bg-zinc-900/95 text-amber-300',
+        error: 'border-rose-500/30 bg-zinc-900/95 text-rose-300',
+        info: 'border-indigo-500/30 bg-zinc-900/95 text-indigo-300',
+      };
+      const icons = {
+        success: 'check-circle-2',
+        warning: 'alert-triangle',
+        error: 'x-circle',
+        info: 'info',
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto rounded-xl border ${colors[type] || colors.info} px-4 py-3 shadow-2xl backdrop-blur-md flex items-start gap-3 animate-slide-in`;
+      toast.innerHTML = `
+        <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <span class="text-xs sm:text-sm text-zinc-100 leading-snug flex-1">${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons({ nodes: [toast] });
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        toast.style.transition = 'all 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+      }, 4200);
+    }
+
+    // --- Auto-shutdown Heartbeat & Unload Beacon ---
+    function startHeartbeat() {
+      const sendBeat = () => {
+        if (state.serverClosed) return;
+        fetch('/api/heartbeat', { method: 'POST', keepalive: true }).catch(() => {});
+      };
+      sendBeat();
+
+      try {
+        const workerCode = `
+          setInterval(() => {
+            fetch('${window.location.origin}/api/heartbeat', { method: 'POST' }).catch(() => {});
+          }, 1000);
+        `;
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        const worker = new Worker(URL.createObjectURL(blob));
+        window._hbWorker = worker;
+      } catch (_) {
+        setInterval(sendBeat, 1000);
+      }
+
+      const sendShutdownBeacon = () => {
+        if (state.serverClosed) return;
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/shutdown');
+        }
+      };
+      window.addEventListener('pagehide', sendShutdownBeacon);
+      window.addEventListener('beforeunload', sendShutdownBeacon);
+    }
+
+    // --- Multi-Provider & BYOK UI Management ---
+    function saveNonSecretPrefs() {
+      try {
+        localStorage.setItem(
+          STORAGE_PREFS_KEY,
+          JSON.stringify({
+            provider: state.provider,
+            model: state.model,
+            baseUrl: state.baseUrl,
+            useAi: state.useAi,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function loadNonSecretPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function loadSavedKeyForProvider(providerId) {
+      try {
+        return localStorage.getItem(STORAGE_KEY_PREFIX + providerId) || '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function persistKeyIfOptedIn() {
+      const remember = document.getElementById('rememberKeyCheckbox').checked;
+      const val = document.getElementById('apiKeyInput').value.trim();
+      try {
+        if (remember && val) {
+          localStorage.setItem(STORAGE_KEY_PREFIX + state.provider, val);
+        } else {
+          localStorage.removeItem(STORAGE_KEY_PREFIX + state.provider);
+        }
+      } catch (_) {}
+      updateByokStatusBadge();
+    }
+
+    function populateModelPresets(providerId, desiredModel = null) {
+      const meta = state.providers[providerId] || state.providers.gemini;
+      const presetSelect = document.getElementById('modelPresetSelect');
+      const models = meta.models || [meta.default_model];
+
+      presetSelect.innerHTML = models
+        .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+        .join('') + `<option value="__custom__">Özel model adı...</option>`;
+
+      const targetModel = desiredModel || meta.default_model;
+      state.model = targetModel;
+      document.getElementById('modelManualInput').value = targetModel;
+
+      if (models.includes(targetModel)) {
+        presetSelect.value = targetModel;
+      } else {
+        presetSelect.value = '__custom__';
+      }
+    }
+
+    function renderCustomPresets() {
+      const container = document.getElementById('customPresetPills');
+      const presets = state.providers.custom?.presets || [];
+      container.innerHTML = presets.map((p, idx) => `
+        <button type="button" data-preset-idx="${idx}"
+          class="custom-preset-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-zinc-900 text-zinc-300 border border-zinc-700 hover:border-indigo-500/50 hover:text-white transition">
+          ${escapeHtml(p.name)}
+        </button>
+      `).join('');
+
+      container.querySelectorAll('.custom-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = presets[Number(btn.dataset.presetIdx)];
+          if (!p) return;
+          state.baseUrl = p.base_url;
+          document.getElementById('baseUrlInput').value = p.base_url;
+          populateModelPresets('custom', p.default_model);
+          saveNonSecretPrefs();
+          updateModeAndHeaderPills();
+          updateByokStatusBadge();
+        });
+      });
+    }
+
+    function onProviderChanged(providerId, preferredModel = null, preferredBaseUrl = null) {
+      state.provider = state.providers[providerId] ? providerId : 'gemini';
+      document.getElementById('providerSelect').value = state.provider;
+
+      const meta = state.providers[state.provider];
+      const customRow = document.getElementById('customBaseUrlRow');
+      if (state.provider === 'custom') {
+        customRow.classList.remove('hidden');
+        state.baseUrl = preferredBaseUrl || state.baseUrl || meta.default_base_url || 'https://routellm.abacus.ai/v1';
+        document.getElementById('baseUrlInput').value = state.baseUrl;
+        renderCustomPresets();
+      } else {
+        customRow.classList.add('hidden');
+      }
+
+      populateModelPresets(state.provider, preferredModel || meta.default_model);
+
+      // Load optional browser-stored BYOK key for this provider
+      const savedKey = loadSavedKeyForProvider(state.provider);
+      document.getElementById('apiKeyInput').value = savedKey;
+      document.getElementById('rememberKeyCheckbox').checked = Boolean(savedKey);
+
+      saveNonSecretPrefs();
+      updateModeAndHeaderPills();
+      updateByokStatusBadge();
+    }
+
+    function setAiMode(enabled) {
+      state.useAi = Boolean(enabled);
+      const aiBtn = document.getElementById('modeAiBtn');
+      const localBtn = document.getElementById('modeLocalBtn');
+      const fields = document.getElementById('aiFieldsGrid');
+      const localNotice = document.getElementById('localModeNotice');
+
+      if (state.useAi) {
+        aiBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white shadow transition flex items-center justify-center gap-1.5';
+        localBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition flex items-center justify-center gap-1.5';
+        fields.classList.remove('opacity-45', 'pointer-events-none');
+        localNotice.classList.add('hidden');
+      } else {
+        aiBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition flex items-center justify-center gap-1.5';
+        localBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-600 text-white shadow transition flex items-center justify-center gap-1.5';
+        fields.classList.add('opacity-45', 'pointer-events-none');
+        localNotice.classList.remove('hidden');
+      }
+
+      saveNonSecretPrefs();
+      updateModeAndHeaderPills();
+      updateByokStatusBadge();
+    }
+
+    function updateModeAndHeaderPills() {
+      const pill = document.getElementById('activeProviderPill');
+      if (!state.useAi) {
+        pill.textContent = 'Yerel Sezgisel Mod (API Anahtarsız)';
+        return;
+      }
+      const meta = state.providers[state.provider];
+      const shortLabel = meta ? meta.label.split('(')[0].trim() : state.provider;
+      pill.textContent = `${shortLabel} · ${state.model || 'varsayılan'}`;
+    }
+
+    function updateByokStatusBadge() {
+      const badge = document.getElementById('keyStatusBadge');
+      if (!state.useAi) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/25';
+        badge.textContent = 'Yerel Mod · API Anahtarı Gerekmez';
+        return;
+      }
+
+      const inputKey = document.getElementById('apiKeyInput').value.trim();
+      const envHasKey = Boolean(state.envKeysPresent[state.provider]);
+      const localEndpoint = state.provider === 'custom' && isLocalUrl(document.getElementById('baseUrlInput').value.trim());
+
+      if (inputKey) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
+        badge.textContent = 'BYOK Anahtarı Hazır (Bellekte)';
+      } else if (envHasKey) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/25';
+        badge.textContent = 'Sunucu .env Anahtarı Kullanılacak';
+      } else if (localEndpoint) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/25';
+        badge.textContent = 'Lokal Uç Nokta · Anahtar İsteğe Bağlı';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25';
+        badge.textContent = 'Anahtar Girilmedi (Hata Durumunda Yerel Yedek)';
+      }
+    }
+
+    async function loadConfig() {
+      const savedPrefs = loadNonSecretPrefs();
+      try {
+        const res = await fetch('/api/config');
+        if (res.ok) {
+          const cfg = await res.json();
+          if (cfg.providers) state.providers = cfg.providers;
+          if (cfg.env_keys_present) state.envKeysPresent = cfg.env_keys_present;
+          if (typeof cfg.default_stale_days === 'number') {
+            document.getElementById('staleDaysInput').value = cfg.default_stale_days;
+          }
+
+          const initProvider = savedPrefs?.provider || cfg.default_provider || 'gemini';
+          const initModel = savedPrefs?.model || cfg.default_model || null;
+          const initBaseUrl = savedPrefs?.baseUrl || cfg.default_base_url || null;
+          const initUseAi = typeof savedPrefs?.useAi === 'boolean' ? savedPrefs.useAi : true;
+
+          onProviderChanged(initProvider, initModel, initBaseUrl);
+          setAiMode(initUseAi);
+          return;
+        }
+      } catch (_) {}
+      onProviderChanged(savedPrefs?.provider || 'gemini', savedPrefs?.model || null, savedPrefs?.baseUrl || null);
+      setAiMode(typeof savedPrefs?.useAi === 'boolean' ? savedPrefs.useAi : true);
+    }
+
+    // --- Scanning & Polling ---
+    async function startScan() {
+      if (state.isScanning) return;
+      const pathsRaw = document.getElementById('pathsInput').value.trim();
+      const paths = pathsRaw
+        ? pathsRaw.split(';').map(s => s.trim()).filter(Boolean)
+        : null;
+      const staleDays = Math.max(0, parseInt(document.getElementById('staleDaysInput').value || '30', 10));
+      const useAi = state.useAi;
+      const provider = state.provider;
+      const model = document.getElementById('modelManualInput').value.trim() || state.model;
+      const baseUrl = provider === 'custom' ? document.getElementById('baseUrlInput').value.trim() : null;
+      const apiKey = document.getElementById('apiKeyInput').value.trim();
+
+      state.model = model;
+      saveNonSecretPrefs();
+      updateModeAndHeaderPills();
+
+      state.isScanning = true;
+      state.selectedPaths.clear();
+      updateBulkBar();
+      setScanButtonBusy(true);
+      showProgress(8, 'Tarama görevi başlatılıyor...');
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (useAi && apiKey) {
+        headers['X-AI-API-Key'] = apiKey;
+      }
+
+      try {
+        const res = await fetch('/api/scan/start', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            paths,
+            stale_days: staleDays,
+            use_ai: useAi,
+            provider,
+            model,
+            base_url: baseUrl,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Tarama başlatılamadı.');
+        }
+        startPollingStatus();
+      } catch (err) {
+        state.isScanning = false;
+        setScanButtonBusy(false);
+        hideProgress();
+        showToast(err.message, 'error');
+      }
+    }
+
+    function setScanButtonBusy(busy) {
+      const btn = document.getElementById('startScanBtn');
+      const lbl = document.getElementById('startScanLabel');
+      btn.disabled = busy;
+      lbl.textContent = busy ? 'Taranıyor...' : 'Taramayı Başlat';
+    }
+
+    function showProgress(pct, msg) {
+      const section = document.getElementById('progressSection');
+      section.classList.remove('hidden');
+      document.getElementById('progressBar').style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      document.getElementById('progressPercent').textContent = `${Math.round(pct)}%`;
+      document.getElementById('progressMessage').innerHTML = `
+        <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-400"></i>
+        <span>${escapeHtml(msg)}</span>
+      `;
+      lucide.createIcons({ nodes: [document.getElementById('progressMessage')] });
+    }
+
+    function hideProgress() {
+      document.getElementById('progressSection').classList.add('hidden');
+    }
+
+    function startPollingStatus() {
+      if (state.pollTimer) clearInterval(state.pollTimer);
+      state.pollTimer = setInterval(pollStatusOnce, 350);
+      pollStatusOnce();
+    }
+
+    async function pollStatusOnce() {
+      try {
+        const res = await fetch('/api/scan/status');
+        if (!res.ok) return;
+        const job = await res.json();
+
+        if (job.status === 'running') {
+          showProgress(job.progress || 15, job.message || 'İşlem sürüyor...');
+          return;
+        }
+
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        state.isScanning = false;
+        setScanButtonBusy(false);
+
+        if (job.status === 'error') {
+          hideProgress();
+          showToast(job.error || 'Tarama sırasında hata oluştu.', 'error');
+          return;
+        }
+
+        if (job.status === 'completed') {
+          showProgress(100, job.message || 'Tamamlandı.');
+          setTimeout(hideProgress, 1200);
+          applyScanResult(job);
+          if (job.warnings && job.warnings.length > 0) {
+            showToast(`Tarama tamamlandı (uyarı: ${job.warnings[0]})`, 'warning');
+          } else {
+            showToast(`Tarama tamamlandı: ${job.items?.length || 0} aday öğe listelendi.`, 'success');
+          }
+        }
+      } catch (_) {}
+    }
+
+    function applyScanResult(job) {
+      state.items = job.items || [];
+      state.selectedPaths.clear();
+      renderWarnings(job.warnings || []);
+      renderKpis(job);
+      renderTable();
+      updateBulkBar();
+    }
+
+    function renderWarnings(warnings) {
+      const banner = document.getElementById('warningsBanner');
+      const content = document.getElementById('warningsContent');
+      if (!warnings || warnings.length === 0) {
+        banner.classList.add('hidden');
+        content.innerHTML = '';
+        return;
+      }
+      banner.classList.remove('hidden');
+      content.innerHTML = warnings.map(w => `<p>• ${escapeHtml(w)}</p>`).join('');
+    }
+
+    function renderKpis(job = null) {
+      const totalCandidateBytes = state.items.reduce((acc, it) => acc + (it.size_bytes || 0), 0);
+      const reclaimableBytes = state.items
+        .filter(it => it.recommended_action === 'safe_to_delete')
+        .reduce((acc, it) => acc + (it.size_bytes || 0), 0);
+
+      let low = 0, med = 0, high = 0;
+      for (const it of state.items) {
+        if (it.risk_level === 'low') low++;
+        else if (it.risk_level === 'high') high++;
+        else med++;
+      }
+      const totalCount = Math.max(1, state.items.length);
+
+      document.getElementById('kpiCandidateSize').textContent = formatBytes(totalCandidateBytes);
+      if (job && job.scan_stats) {
+        const s = job.scan_stats;
+        document.getElementById('kpiInspectedMeta').textContent =
+          `${s.files_inspected} dosya, ${s.dirs_inspected} dizin tarandı (${s.duration_seconds} sn)`;
+      } else {
+        document.getElementById('kpiInspectedMeta').textContent = `${state.items.length} aktif aday listeleniyor`;
+      }
+
+      document.getElementById('kpiReclaimableSize').textContent = formatBytes(reclaimableBytes);
+      document.getElementById('kpiReclaimedSession').textContent =
+        `Bu oturumda temizlenen: ${formatBytes(state.reclaimedSessionBytes)}`;
+
+      document.getElementById('kpiLowCount').textContent = low;
+      document.getElementById('kpiMedCount').textContent = med;
+      document.getElementById('kpiHighCount').textContent = high;
+      document.getElementById('barLow').style.width = `${(low / totalCount) * 100}%`;
+      document.getElementById('barMed').style.width = `${(med / totalCount) * 100}%`;
+      document.getElementById('barHigh').style.width = `${(high / totalCount) * 100}%`;
+
+      if (job) {
+        const prov = job.provider_used || 'local';
+        const mod = job.model_used || 'heuristic-local';
+        document.getElementById('kpiModelBadge').textContent = `${prov} / ${mod}`;
+        document.getElementById('kpiSummaryText').textContent = job.summary || 'Analiz tamamlandı.';
+      }
+    }
+
+    // --- Filtering & Rendering Table ---
+    function getFilteredItems() {
+      const q = state.searchQuery.trim().toLowerCase();
+      let filtered = state.items.filter(item => {
+        if (state.riskFilter !== 'all' && item.risk_level !== state.riskFilter) return false;
+        if (state.categoryFilter === '__file__' && item.item_type !== 'file') return false;
+        if (state.categoryFilter === '__directory__' && item.item_type !== 'directory') return false;
+        if (
+          state.categoryFilter !== 'all' &&
+          state.categoryFilter !== '__file__' &&
+          state.categoryFilter !== '__directory__' &&
+          item.category !== state.categoryFilter &&
+          item.category_hint !== state.categoryFilter
+        ) {
+          return false;
+        }
+        if (q) {
+          const hay = `${item.path} ${item.justification} ${item.category_hint}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (state.sortBy === 'size_desc') return (b.size_bytes || 0) - (a.size_bytes || 0);
+        if (state.sortBy === 'risk_asc') {
+          return (RISK_ORDER[a.risk_level] ?? 9) - (RISK_ORDER[b.risk_level] ?? 9) || (b.size_bytes - a.size_bytes);
+        }
+        if (state.sortBy === 'age_desc') return (b.age_days || 0) - (a.age_days || 0);
+        if (state.sortBy === 'name_asc') {
+          return fileNameFromPath(a.path).localeCompare(fileNameFromPath(b.path), 'tr');
+        }
+        return 0;
+      });
+
+      return filtered;
+    }
+
+    function riskBadgeHtml(risk) {
+      if (risk === 'low') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Düşük
+        </span>`;
+      }
+      if (risk === 'high') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/25">
+          <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>Yüksek
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Orta
+      </span>`;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('resultsTableBody');
+      const items = getFilteredItems();
+      document.getElementById('tableFooterCount').textContent = `${items.length} / ${state.items.length} öğe gösteriliyor`;
+
+      if (items.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-14 text-center text-zinc-500 text-sm">
+              ${state.items.length === 0
+                ? 'Gösterilecek aday öğe yok. Yukarıdan tarama başlatabilirsiniz.'
+                : 'Seçili filtrelere uyan öğe bulunamadı.'}
+            </td>
+          </tr>`;
+        document.getElementById('selectAllCheckbox').checked = false;
+        return;
+      }
+
+      tbody.innerHTML = items.map(item => {
+        const checked = state.selectedPaths.has(item.path) ? 'checked' : '';
+        const name = fileNameFromPath(item.path);
+        const catLabel = CATEGORY_LABELS[item.category_hint] || item.category || item.category_hint;
+        const actionLabel = ACTION_LABELS[item.recommended_action] || item.recommended_action;
+        const iconName = item.item_type === 'directory' ? 'folder' : 'file-text';
+        const iconColor = item.item_type === 'directory' ? 'text-amber-400' : 'text-indigo-400';
+
+        return `
+          <tr class="hover:bg-zinc-900/60 transition-colors group">
+            <td class="py-3.5 pl-4 pr-2 align-top">
+              <input type="checkbox" class="row-checkbox rounded border-zinc-700 bg-zinc-900 text-indigo-500 focus:ring-indigo-500/40 cursor-pointer mt-1"
+                data-path="${escapeHtml(item.path)}" ${checked} />
+            </td>
+            <td class="py-3.5 px-3 align-top max-w-[340px]">
+              <div class="flex items-start gap-2.5">
+                <i data-lucide="${iconName}" class="w-4 h-4 ${iconColor} shrink-0 mt-0.5"></i>
+                <div class="min-w-0">
+                  <div class="font-medium text-zinc-100 truncate" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+                  <div class="text-xs text-zinc-500 truncate font-mono mt-0.5" title="${escapeHtml(item.path)}">${escapeHtml(item.path)}</div>
+                  ${item.child_summary ? `<div class="text-[11px] text-zinc-400 mt-0.5">${escapeHtml(item.child_summary)}</div>` : ''}
+                </div>
+              </div>
+            </td>
+            <td class="py-3.5 px-3 align-top whitespace-nowrap">
+              <span class="inline-flex px-2.5 py-1 rounded-lg text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800">
+                ${escapeHtml(catLabel)}
+              </span>
+            </td>
+            <td class="py-3.5 px-3 align-top whitespace-nowrap">
+              <div class="font-mono text-xs font-semibold text-zinc-200">${formatBytes(item.size_bytes)}</div>
+              <div class="text-xs text-zinc-500 mt-0.5">${item.age_days} gün</div>
+            </td>
+            <td class="py-3.5 px-3 align-top whitespace-nowrap space-y-1">
+              <div>${riskBadgeHtml(item.risk_level)}</div>
+              <div class="text-[11px] text-zinc-400 font-medium">${escapeHtml(actionLabel)}</div>
+            </td>
+            <td class="py-3.5 px-3 align-top text-xs text-zinc-300 leading-relaxed max-w-[360px]">
+              ${escapeHtml(item.justification)}
+            </td>
+            <td class="py-3.5 pl-3 pr-4 align-top text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" class="action-reveal p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+                  data-path="${escapeHtml(item.path)}" title="Klasörde Göster">
+                  <i data-lucide="folder-open" class="w-4 h-4"></i>
+                </button>
+                <button type="button" class="action-trash p-1.5 rounded-lg text-amber-400 hover:text-amber-300 hover:bg-amber-500/15 transition"
+                  data-path="${escapeHtml(item.path)}" title="Geri Dönüşüm Kutusuna Taşı">
+                  <i data-lucide="trash" class="w-4 h-4"></i>
+                </button>
+                <button type="button" class="action-rename p-1.5 rounded-lg text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/15 transition"
+                  data-path="${escapeHtml(item.path)}" title="Yeniden Adlandır">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button type="button" class="action-delete p-1.5 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-rose-500/15 transition"
+                  data-path="${escapeHtml(item.path)}" title="Kalıcı Sil">
+                  <i data-lucide="flame" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const allSelected = items.length > 0 && items.every(it => state.selectedPaths.has(it.path));
+      document.getElementById('selectAllCheckbox').checked = allSelected;
+      lucide.createIcons({ nodes: [tbody] });
+    }
+
+    function updateBulkBar() {
+      const bar = document.getElementById('bulkActionBar');
+      const count = state.selectedPaths.size;
+      if (count === 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+      let totalSize = 0;
+      for (const item of state.items) {
+        if (state.selectedPaths.has(item.path)) totalSize += (item.size_bytes || 0);
+      }
+      document.getElementById('selectedCountBadge').textContent = count;
+      document.getElementById('selectedTotalSize').textContent = formatBytes(totalSize);
+      bar.classList.remove('hidden');
+    }
+
+    // --- File Operations ---
+    async function movePathsToTrash(paths) {
+      if (!paths.length) return;
+      try {
+        const res = await fetch('/api/files/trash', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paths }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'İşlem başarısız.');
+
+        const removedSet = new Set(data.succeeded || []);
+        if (removedSet.size > 0) {
+          state.items = state.items.filter(it => !removedSet.has(it.path));
+          for (const p of removedSet) state.selectedPaths.delete(p);
+          state.reclaimedSessionBytes += (data.reclaimed_bytes || 0);
+          renderKpis();
+          renderTable();
+          updateBulkBar();
+          showToast(
+            `${removedSet.size} öğe Geri Dönüşüm Kutusuna taşındı (${formatBytes(data.reclaimed_bytes || 0)}).`,
+            'success'
+          );
+        }
+        if (data.failed && data.failed.length > 0) {
+          showToast(`${data.failed.length} öğe taşınamadı: ${data.failed[0].error}`, 'error');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openPermanentDeleteModal(paths) {
+      if (!paths.length) return;
+      state.pendingDeletePaths = [...paths];
+      const listEl = document.getElementById('deleteModalList');
+      const lookup = new Map(state.items.map(i => [i.path, i]));
+      let totalBytes = 0;
+      listEl.innerHTML = paths.map(p => {
+        const item = lookup.get(p);
+        totalBytes += item ? (item.size_bytes || 0) : 0;
+        return `<div class="flex items-center justify-between gap-2 text-zinc-300">
+          <span class="font-mono truncate">${escapeHtml(p)}</span>
+          <span class="text-zinc-500 shrink-0">${formatBytes(item?.size_bytes || 0)}</span>
+        </div>`;
+      }).join('') + `<div class="pt-2 mt-2 border-t border-zinc-800 flex justify-between font-semibold text-rose-300">
+        <span>Toplam (${paths.length} öğe)</span>
+        <span>${formatBytes(totalBytes)}</span>
+      </div>`;
+
+      document.getElementById('deleteConfirmCheckbox').checked = false;
+      document.getElementById('deleteConfirmInput').value = '';
+      document.getElementById('confirmPermanentDeleteBtn').disabled = true;
+      document.getElementById('deleteModal').classList.remove('hidden');
+      lucide.createIcons({ nodes: [document.getElementById('deleteModal')] });
+    }
+
+    function updateDeleteModalButtonState() {
+      const checked = document.getElementById('deleteConfirmCheckbox').checked;
+      const typed = document.getElementById('deleteConfirmInput').value.trim();
+      document.getElementById('confirmPermanentDeleteBtn').disabled = !(checked && typed === 'SIL');
+    }
+
+    async function executePermanentDelete() {
+      const paths = state.pendingDeletePaths;
+      if (!paths.length) return;
+      try {
+        const res = await fetch('/api/files/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paths, confirm_token: 'KALICI_SIL' }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Kalıcı silme başarısız.');
+
+        document.getElementById('deleteModal').classList.add('hidden');
+        const removedSet = new Set(data.succeeded || []);
+        if (removedSet.size > 0) {
+          state.items = state.items.filter(it => !removedSet.has(it.path));
+          for (const p of removedSet) state.selectedPaths.delete(p);
+          state.reclaimedSessionBytes += (data.reclaimed_bytes || 0);
+          renderKpis();
+          renderTable();
+          updateBulkBar();
+          showToast(
+            `${removedSet.size} öğe kalıcı olarak silindi (${formatBytes(data.reclaimed_bytes || 0)}).`,
+            'success'
+          );
+        }
+        if (data.failed && data.failed.length > 0) {
+          showToast(`${data.failed.length} öğe silinemedi: ${data.failed[0].error}`, 'error');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openRenameModal(pathStr) {
+      state.pendingRenamePath = pathStr;
+      document.getElementById('renameParentDir').textContent = parentDirFromPath(pathStr);
+      const input = document.getElementById('renameInput');
+      input.value = fileNameFromPath(pathStr);
+      document.getElementById('renameErrorText').classList.add('hidden');
+      document.getElementById('renameModal').classList.remove('hidden');
+      setTimeout(() => { input.focus(); input.select(); }, 30);
+    }
+
+    async function executeRename() {
+      const oldPath = state.pendingRenamePath;
+      const newName = document.getElementById('renameInput').value.trim();
+      const errEl = document.getElementById('renameErrorText');
+
+      if (!newName || /[<>:"/\\|?*]/.test(newName) || newName === '.' || newName === '..') {
+        errEl.textContent = 'Geçersiz dosya/dizin adı. Özel karakterler (<>:"/\\|?*) kullanılamaz.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/files/rename', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: oldPath, new_name: newName }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Yeniden adlandırma başarısız.');
+
+        const item = state.items.find(i => i.path === oldPath);
+        if (item) item.path = data.new_path;
+        if (state.selectedPaths.has(oldPath)) {
+          state.selectedPaths.delete(oldPath);
+          state.selectedPaths.add(data.new_path);
+        }
+        document.getElementById('renameModal').classList.add('hidden');
+        renderTable();
+        updateBulkBar();
+        showToast(`Öğe yeniden adlandırıldı: ${data.new_name}`, 'success');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    async function revealInExplorer(pathStr) {
+      try {
+        const res = await fetch('/api/files/reveal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: pathStr }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.detail || 'Klasör açılamadı.');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function shutdownServerNow() {
+      state.serverClosed = true;
+      if (window._hbWorker) {
+        try { window._hbWorker.terminate(); } catch (_) {}
+      }
+      try {
+        await fetch('/api/shutdown?immediate=true', { method: 'POST' });
+      } catch (_) {}
+      document.getElementById('closedOverlay').classList.remove('hidden');
+      lucide.createIcons({ nodes: [document.getElementById('closedOverlay')] });
+    }
+
+    // --- Event Listeners ---
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      startHeartbeat();
+      loadConfig();
+
+      document.getElementById('startScanBtn').addEventListener('click', startScan);
+      document.getElementById('shutdownBtn').addEventListener('click', shutdownServerNow);
+
+      document.getElementById('toggleAiDrawerBtn').addEventListener('click', () => {
+        state.drawerOpen = !state.drawerOpen;
+        document.getElementById('aiSettingsDrawer').classList.toggle('hidden', !state.drawerOpen);
+        document.getElementById('aiDrawerChevron').classList.toggle('rotate-180', !state.drawerOpen);
+      });
+
+      document.getElementById('modeAiBtn').addEventListener('click', () => setAiMode(true));
+      document.getElementById('modeLocalBtn').addEventListener('click', () => setAiMode(false));
+
+      document.getElementById('providerSelect').addEventListener('change', e => {
+        onProviderChanged(e.target.value);
+      });
+
+      document.getElementById('modelPresetSelect').addEventListener('change', e => {
+        if (e.target.value !== '__custom__') {
+          state.model = e.target.value;
+          document.getElementById('modelManualInput').value = e.target.value;
+          saveNonSecretPrefs();
+          updateModeAndHeaderPills();
+        } else {
+          document.getElementById('modelManualInput').focus();
+        }
+      });
+
+      document.getElementById('modelManualInput').addEventListener('input', e => {
+        state.model = e.target.value.trim();
+        const presetSelect = document.getElementById('modelPresetSelect');
+        const models = state.providers[state.provider]?.models || [];
+        presetSelect.value = models.includes(state.model) ? state.model : '__custom__';
+        saveNonSecretPrefs();
+        updateModeAndHeaderPills();
+      });
+
+      document.getElementById('baseUrlInput').addEventListener('input', e => {
+        state.baseUrl = e.target.value.trim();
+        saveNonSecretPrefs();
+        updateByokStatusBadge();
+      });
+
+      document.getElementById('apiKeyInput').addEventListener('input', persistKeyIfOptedIn);
+      document.getElementById('rememberKeyCheckbox').addEventListener('change', persistKeyIfOptedIn);
+
+      document.getElementById('toggleApiKeyVisBtn').addEventListener('click', () => {
+        const input = document.getElementById('apiKeyInput');
+        const icon = document.getElementById('apiKeyEyeIcon');
+        const isPass = input.type === 'password';
+        input.type = isPass ? 'text' : 'password';
+        icon.setAttribute('data-lucide', isPass ? 'eye-off' : 'eye');
+        lucide.createIcons({ nodes: [document.getElementById('toggleApiKeyVisBtn')] });
+      });
+
+      document.getElementById('clearSavedKeysBtn').addEventListener('click', () => {
+        try {
+          for (const pid of Object.keys(state.providers)) {
+            localStorage.removeItem(STORAGE_KEY_PREFIX + pid);
+          }
+        } catch (_) {}
+        document.getElementById('apiKeyInput').value = '';
+        document.getElementById('rememberKeyCheckbox').checked = false;
+        updateByokStatusBadge();
+        showToast('Tarayıcıda kayıtlı tüm BYOK anahtarları temizlendi.', 'info');
+      });
+
+      document.querySelectorAll('.risk-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.riskFilter = btn.dataset.risk;
+          document.querySelectorAll('.risk-pill').forEach(p => {
+            p.className = 'risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition';
+          });
+          btn.className = 'risk-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-500 text-white transition';
+          renderTable();
+        });
+      });
+
+      document.getElementById('searchInput').addEventListener('input', e => {
+        state.searchQuery = e.target.value;
+        renderTable();
+      });
+
+      document.getElementById('categoryFilter').addEventListener('change', e => {
+        state.categoryFilter = e.target.value;
+        renderTable();
+      });
+
+      document.getElementById('sortSelect').addEventListener('change', e => {
+        state.sortBy = e.target.value;
+        renderTable();
+      });
+
+      document.getElementById('selectLowRiskBtn').addEventListener('click', () => {
+        const visible = getFilteredItems();
+        let added = 0;
+        for (const item of visible) {
+          if (item.risk_level === 'low') {
+            state.selectedPaths.add(item.path);
+            added++;
+          }
+        }
+        renderTable();
+        updateBulkBar();
+        showToast(added > 0 ? `${added} düşük riskli öğe seçildi.` : 'Seçilecek düşük riskli öğe yok.', 'info');
+      });
+
+      document.getElementById('selectAllCheckbox').addEventListener('change', e => {
+        const visible = getFilteredItems();
+        for (const item of visible) {
+          if (e.target.checked) state.selectedPaths.add(item.path);
+          else state.selectedPaths.delete(item.path);
+        }
+        renderTable();
+        updateBulkBar();
+      });
+
+      document.getElementById('clearSelectionBtn').addEventListener('click', () => {
+        state.selectedPaths.clear();
+        renderTable();
+        updateBulkBar();
+      });
+
+      document.getElementById('bulkTrashBtn').addEventListener('click', () => {
+        movePathsToTrash([...state.selectedPaths]);
+      });
+
+      document.getElementById('bulkPermanentDeleteBtn').addEventListener('click', () => {
+        openPermanentDeleteModal([...state.selectedPaths]);
+      });
+
+      document.getElementById('resultsTableBody').addEventListener('click', e => {
+        const target = e.target;
+        if (target.classList.contains('row-checkbox')) {
+          const p = target.dataset.path;
+          if (target.checked) state.selectedPaths.add(p);
+          else state.selectedPaths.delete(p);
+          updateBulkBar();
+          return;
+        }
+        const btn = target.closest('button');
+        if (!btn) return;
+        const p = btn.dataset.path;
+        if (btn.classList.contains('action-trash')) movePathsToTrash([p]);
+        else if (btn.classList.contains('action-delete')) openPermanentDeleteModal([p]);
+        else if (btn.classList.contains('action-rename')) openRenameModal(p);
+        else if (btn.classList.contains('action-reveal')) revealInExplorer(p);
+      });
+
+      document.getElementById('deleteConfirmCheckbox').addEventListener('change', updateDeleteModalButtonState);
+      document.getElementById('deleteConfirmInput').addEventListener('input', updateDeleteModalButtonState);
+      document.getElementById('cancelDeleteModalBtn').addEventListener('click', () => {
+        document.getElementById('deleteModal').classList.add('hidden');
+      });
+      document.getElementById('confirmPermanentDeleteBtn').addEventListener('click', executePermanentDelete);
+
+      document.getElementById('cancelRenameModalBtn').addEventListener('click', () => {
+        document.getElementById('renameModal').classList.add('hidden');
+      });
+      document.getElementById('confirmRenameBtn').addEventListener('click', executeRename);
+      document.getElementById('renameInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') executeRename();
+      });
+    });
+  </script>
+</body>
+</html>

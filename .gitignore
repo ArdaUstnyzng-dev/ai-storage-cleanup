@@ -1,0 +1,32 @@
+# Ortam degiskenleri ve API anahtarlari (asla commit etmeyin)
+.env
+.env.*
+!.env.example
+
+# Python sanal ortamlari, derleme ve onbellekler
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Rapor ciktilari ve log dosyalari
+rapor.json
+rapor*.json
+*_report.json
+*.log
+logs/
+
+# Isletim sistemi ve editor/IDE ayarlari
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
