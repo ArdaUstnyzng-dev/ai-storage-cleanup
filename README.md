@@ -7,10 +7,6 @@
 
 > **Vizyon:** Bilgisayarınızdaki geçici artıkları, yarım kalmış indirmeleri, çökme dökümlerini ve yetim kalmış uygulama kalıntılarını **arka planda tek bir servis bırakmadan**, **tamamen kendi API anahtarınızla (BYOK)** veya **API anahtarsız yerel sezgisel modda** güvenle tespit edip temizlemenizi sağlayan, gizlilik ve güvenlik odaklı açık kaynak depolama hijyeni aracı.
 
-![AI Destekli Depolama Asistanı Arayüzü](docs/screenshot.png)
-
-*(Ekran görüntüsü yerleşimi: Kendi sisteminizde `docs/screenshot.png` dosyasını ekleyerek GitHub vitrininde arayüzü sergileyebilirsiniz.)*
-
 ---
 
 ## Temel İlkeler
